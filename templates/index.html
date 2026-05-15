@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JK Tyre – Thickness Monitor</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1a1a2e; color: #e0e0e0; font-family: 'Segoe UI', Arial, sans-serif; min-height: 100vh; }
+
+  header {
+    background: #16213e;
+    padding: 14px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid #0f3460;
+  }
+  header h1 { font-size: 1.2rem; font-weight: 600; letter-spacing: 0.5px; color: #fff; }
+  header .sub { font-size: 0.8rem; color: #8899aa; margin-top: 2px; }
+
+  #conn-indicator {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.85rem; font-weight: 600;
+  }
+  #conn-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #555; transition: background 0.3s;
+  }
+  #conn-dot.connected { background: #00c853; box-shadow: 0 0 6px #00c853; }
+  #conn-dot.disconnected { background: #e53935; box-shadow: 0 0 6px #e53935; }
+
+  #alarm-banner {
+    display: none;
+    background: #b71c1c;
+    color: #fff;
+    text-align: center;
+    padding: 10px;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    animation: blink 1s step-start infinite;
+  }
+  #alarm-banner.show { display: block; }
+  @keyframes blink { 50% { opacity: 0.6; } }
+
+  .panels {
+    display: flex;
+    gap: 20px;
+    padding: 24px;
+  }
+  .panel {
+    flex: 1;
+    background: #16213e;
+    border-radius: 10px;
+    padding: 28px 24px;
+    text-align: center;
+    border: 2px solid #0f3460;
+    transition: border-color 0.3s;
+  }
+  .panel.ng { border-color: #e53935; }
+  .panel.ok { border-color: #00c853; }
+
+  .panel-label { font-size: 0.9rem; color: #8899aa; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 16px; }
+  .panel-value {
+    font-size: 3.8rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -1px;
+    color: #fff;
+    margin-bottom: 6px;
+    font-family: 'Courier New', monospace;
+  }
+  .panel-unit { font-size: 1.4rem; color: #8899aa; margin-bottom: 20px; }
+  .status-badge {
+    display: inline-block;
+    padding: 6px 28px;
+    border-radius: 20px;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+  }
+  .status-badge.ok { background: #1b5e20; color: #69f0ae; border: 1px solid #00c853; }
+  .status-badge.ng { background: #7f0000; color: #ff8a80; border: 1px solid #e53935; }
+  .status-badge.unknown { background: #333; color: #aaa; border: 1px solid #555; }
+  .panel-ts { font-size: 0.72rem; color: #556; margin-top: 12px; }
+
+  .history-section { padding: 0 24px 24px; }
+  .history-section h2 { font-size: 0.85rem; color: #8899aa; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 12px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  thead th {
+    background: #0f3460;
+    padding: 8px 12px;
+    text-align: left;
+    color: #aac;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  tbody tr { border-bottom: 1px solid #1e2d4a; }
+  tbody tr:hover { background: #1a2840; }
+  tbody td { padding: 7px 12px; }
+  .t-ok { color: #69f0ae; font-weight: 600; }
+  .t-ng { color: #ff8a80; font-weight: 600; }
+  .t-disconnected { color: #888; font-style: italic; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="sub">Qualitas Technologies</div>
+    <h1>JK Tyre &mdash; 4-Roll Calander Thickness Monitor</h1>
+  </div>
+  <div id="conn-indicator">
+    <div id="conn-dot"></div>
+    <span id="conn-text">Connecting&hellip;</span>
+  </div>
+</header>
+
+<div id="alarm-banner">&#9888; THICKNESS OUT OF TOLERANCE &mdash; CHECK MACHINE</div>
+
+<div class="panels">
+  <div class="panel" id="panel-lh">
+    <div class="panel-label">LH Thickness</div>
+    <div class="panel-value" id="lh-value">---</div>
+    <div class="panel-unit">mm</div>
+    <span class="status-badge unknown" id="lh-status">---</span>
+    <div class="panel-ts" id="lh-ts"></div>
+  </div>
+  <div class="panel" id="panel-rh">
+    <div class="panel-label">RH Thickness</div>
+    <div class="panel-value" id="rh-value">---</div>
+    <div class="panel-unit">mm</div>
+    <span class="status-badge unknown" id="rh-status">---</span>
+    <div class="panel-ts" id="rh-ts"></div>
+  </div>
+</div>
+
+<div class="history-section">
+  <h2>Last 20 Readings</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Time</th>
+        <th>LH (mm)</th>
+        <th>LH Status</th>
+        <th>RH (mm)</th>
+        <th>RH Status</th>
+      </tr>
+    </thead>
+    <tbody id="history-body">
+      <tr><td colspan="6" style="text-align:center;color:#556;padding:20px">Waiting for data&hellip;</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+  function fmtTime(ts) {
+    if (!ts) return '';
+    try { return ts.split('T')[1] || ts; } catch(e) { return ts; }
+  }
+
+  function setPanel(side, data, connected) {
+    const panel  = document.getElementById('panel-' + side);
+    const valEl  = document.getElementById(side + '-value');
+    const statEl = document.getElementById(side + '-status');
+    const tsEl   = document.getElementById(side + '-ts');
+
+    if (!connected || !data || data.value === null) {
+      valEl.textContent = '---';
+      statEl.textContent = connected ? '---' : 'DISCONNECTED';
+      statEl.className = 'status-badge ' + (connected ? 'unknown' : 'unknown');
+      panel.className = 'panel';
+      tsEl.textContent = '';
+      return;
+    }
+
+    valEl.textContent = data.value.toFixed(3);
+    const isNg = data.status === 'NG';
+    statEl.textContent = data.status;
+    statEl.className = 'status-badge ' + (isNg ? 'ng' : 'ok');
+    panel.className = 'panel ' + (isNg ? 'ng' : 'ok');
+    tsEl.textContent = fmtTime(data.ts);
+  }
+
+  function buildHistory(history) {
+    const tbody = document.getElementById('history-body');
+    if (!history || history.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#556;padding:20px">No data yet</td></tr>';
+      return;
+    }
+    tbody.innerHTML = history.map((r, i) => {
+      const lhCls = r.lh_status === 'NG' ? 't-ng' : 't-ok';
+      const rhCls = r.rh_status === 'NG' ? 't-ng' : 't-ok';
+      return `<tr>
+        <td style="color:#556">${i + 1}</td>
+        <td>${fmtTime(r.ts)}</td>
+        <td>${r.lh_mm !== null ? r.lh_mm.toFixed(3) : '---'}</td>
+        <td class="${lhCls}">${r.lh_status || '---'}</td>
+        <td>${r.rh_mm !== null ? r.rh_mm.toFixed(3) : '---'}</td>
+        <td class="${rhCls}">${r.rh_status || '---'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function fetchReadings() {
+    try {
+      const res  = await fetch('/api/readings');
+      const data = await res.json();
+
+      const dot  = document.getElementById('conn-dot');
+      const txt  = document.getElementById('conn-text');
+      const banner = document.getElementById('alarm-banner');
+
+      if (data.connected) {
+        dot.className = 'connected';
+        txt.textContent = 'Connected';
+      } else {
+        dot.className = 'disconnected';
+        txt.textContent = 'DISCONNECTED';
+      }
+
+      setPanel('lh', data.lh, data.connected);
+      setPanel('rh', data.rh, data.connected);
+      buildHistory(data.history);
+
+      const anyNg = (data.lh && data.lh.status === 'NG') || (data.rh && data.rh.status === 'NG');
+      if (!data.connected) {
+        banner.textContent = '⚠ PLC DISCONNECTED — SHOWING LAST KNOWN VALUE';
+        banner.classList.add('show');
+      } else if (anyNg) {
+        banner.textContent = '⚠ THICKNESS OUT OF TOLERANCE — CHECK MACHINE';
+        banner.classList.add('show');
+      } else {
+        banner.classList.remove('show');
+      }
+
+    } catch (e) {
+      const dot = document.getElementById('conn-dot');
+      dot.className = 'disconnected';
+      document.getElementById('conn-text').textContent = 'ERROR';
+    }
+  }
+
+  fetchReadings();
+  setInterval(fetchReadings, 2000);
+</script>
+</body>
+</html>
